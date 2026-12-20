@@ -444,7 +444,7 @@ function route() {
 function homeScreen(root) {
   topbar(root); curDay = null;
   const real = realIndex(), i = todayIndex(), W = weekOf(i), done = Y.done[i], nDone = Object.keys(Y.done).length;
-  root.append(el("div", { class: "hero" }, el("h1", null, "Holiday Spanish"), el("p", null, "From A1 to B1 in one year, a little every day"), el("div", { class: "chips" }, el("span", { class: "motto" }, "💛 Connection over perfection"))));
+  root.append(el("div", { class: "hero" }, el("h1", null, "Spanish for real"), el("p", null, "From A1 to B1 in one year, a little every day"), el("div", { class: "chips" }, el("span", { class: "motto" }, "💛 Connection over perfection"))));
   const card = el("section", { class: "today" }, el("img", { src: "logo.webp", alt: "" }), el("div", null,
     el("div", { class: "rt" }, real < 0 ? "Your first lesson" : real >= YEAR_DAYS ? "Your last lesson" : "Today · day " + (i + 1) + " of " + YEAR_DAYS),
     el("h2", null, dateLabel(i)), el("p", null, el("span", { class: "tag" + (W.lvl === "B1" ? "" : " y") }, W.lvl), " Week " + W.n + ": ", el("b", null, W.t))));
@@ -465,7 +465,7 @@ function homeScreen(root) {
   if (ng) acts.append(linkCard("🧺", "Choose your words", "Next: " + ng.name + " (" + ng.lvl + ")", () => nav("sort/" + ng.id)));
   W.u.forEach(n => { const u = UNITS[n - 1]; acts.append(linkCard(CHAPTERS[u.ch][2], "This week's holiday unit: " + CHAPTERS[u.ch][0], u.sit, () => { location.hash = "#/holiday"; setTimeout(() => go(r => levelScreen(r, u)), 30); })); });
   acts.append(linkCard("📘", "All the grammar, A1 to B1", "Look up any rule", () => nav("book")));
-  root.append(acts, el("div", { class: "foot" }, "SKILLS · Holiday Spanish"));
+  root.append(acts, el("div", { class: "foot" }, "SKILLS · Spanish for real"));
 }
 const linkCard = (ic, t, s, fn) => el("button", { class: "act", onclick: fn }, el("div", { class: "ic" }, ic), el("div", null, el("div", { class: "nm" }, t), el("div", { class: "meta" }, s)));
 
@@ -654,7 +654,7 @@ function yearSettings(panel) {
   file.onchange = () => { const f = file.files[0]; if (!f) return; f.text().then(t => { const d = JSON.parse(t); if (!d.year || !d.year.words || !d.year.done) throw 0; if (!confirm("Replace the progress on this device with the backup?")) return;
     Y = Object.assign(blankYear(), d.year); saveY(); progress = d.progress || {}; saveProgress(); settings = Object.assign(settings, d.settings || {}); saveSettings(); applyTheme(); nav(""); }).catch(() => toast("That isn't a backup of this app.", "bad", 2500)); };
   panel.append(el("div", { class: "setrow" }, el("div", { class: "lab" }, "Move to another phone or computer"), el("div", { class: "choice" },
-    el("button", { onclick: () => { const a = el("a", { href: URL.createObjectURL(new Blob([JSON.stringify({ year: Y, progress, settings })], { type: "application/json" })), download: "holiday-spanish-" + todayStr() + ".json" }); document.body.append(a); a.click(); a.remove(); } }, "💾 Save a backup"),
+    el("button", { onclick: () => { const a = el("a", { href: URL.createObjectURL(new Blob([JSON.stringify({ year: Y, progress, settings })], { type: "application/json" })), download: "spanish-for-real-" + todayStr() + ".json" }); document.body.append(a); a.click(); a.remove(); } }, "💾 Save a backup"),
     el("button", { onclick: () => file.click() }, "📂 Open a backup")), file, el("div", { class: "hint" }, "Your progress is kept on this device only. Save a backup now and then.")));
 }
 

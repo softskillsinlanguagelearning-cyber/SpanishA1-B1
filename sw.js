@@ -1,6 +1,6 @@
 // Service worker: precaches the app so it works fully offline.
 // Bump VERSION whenever index.html or any other file changes, so users get the update.
-const VERSION = "v2";
+const VERSION = "v3";
 const CACHE = "spanish-a1-b1-" + VERSION;
 const ASSETS = [
   "./",

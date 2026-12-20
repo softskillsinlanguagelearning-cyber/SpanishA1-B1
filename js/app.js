@@ -1,5 +1,5 @@
 // =====================================================================
-// SKILLS · Holiday Spanish — app
+// SKILLS · Spanish for real — app
 // =====================================================================
 
 // ---------- helpers ----------
@@ -463,7 +463,7 @@ function mkCmpStart() {
 // =====================================================================
 function topbar(root) {
   root.append(el("div", { class: "topbar" },
-    el("button", { class: "logo-badge", "aria-label": "Home", onclick: () => nav("") }, el("img", { src: "logo.webp", alt: "Holiday Spanish" })),
+    el("button", { class: "logo-badge", "aria-label": "Home", onclick: () => nav("") }, el("img", { src: "logo.webp", alt: "Spanish for real" })),
     el("div", { class: "spacer" }),
     el("span", { class: "pill", title: "Words you know" }, "🟢 " + greenCount()),
     el("button", { class: "iconbtn", "aria-label": "Grammar and reference", onclick: () => nav("book") }, "📚"),
@@ -515,7 +515,7 @@ function holidayScreen(root) {
   const cur = nodes.find(n => n.L === current);
   if (cur) map.append(el("div", { class: "runner", style: `left:calc(${cur.x}% ${cur.x >= 50 ? "- 115px" : "+ 50px"});top:${cur.y - 60}px` }, el("img", { src: "logo.webp", alt: "" })));
   root.append(map);
-  root.append(el("div", { class: "foot" }, "SKILLS · Holiday Spanish (South America) · Start + 40 units"));
+  root.append(el("div", { class: "foot" }, "SKILLS · Spanish for real (South America) · Start + 40 units"));
   if (cur && cur.L !== START) setTimeout(() => window.scrollTo({ top: Math.max(0, cur.y - 160), behavior: "smooth" }), 250);
 }
 
