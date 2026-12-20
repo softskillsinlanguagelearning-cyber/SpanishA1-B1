@@ -1,7 +1,7 @@
 // Service worker: precaches the app so it works fully offline.
 // Bump VERSION whenever index.html or any other file changes, so users get the update.
 const VERSION = "v2";
-const CACHE = "skills-holiday-spanish-" + VERSION;
+const CACHE = "spanish-a1-b1-" + VERSION;
 const ASSETS = [
   "./",
   "./index.html",
@@ -33,7 +33,7 @@ self.addEventListener("install", e => {
 self.addEventListener("activate", e => {
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k.startsWith("skills-holiday-spanish-") && k !== CACHE).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => k.startsWith("spanish-a1-b1-") && k !== CACHE).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
