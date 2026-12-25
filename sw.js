@@ -1,7 +1,8 @@
-// Service worker: precaches the app so it works fully offline.
-// Bump VERSION whenever index.html or any other file changes, so users get the update.
-const VERSION = "v3";
-const CACHE = "spanish-a1-b1-" + VERSION;
+// Service worker: keeps a copy of the app so it works offline.
+// Bump VERSION whenever any file changes.
+const VERSION = "v5";
+const PREFIX = "spanish-a1-b1-";
+const CACHE = PREFIX + VERSION;
 const ASSETS = [
   "./",
   "./index.html",
@@ -17,6 +18,7 @@ const ASSETS = [
   "./js/weeks-a.js",
   "./js/weeks-b.js",
   "./js/convs.js",
+  "./js/guess.js",
   "./js/app.js",
   "./js/year.js",
   "./icons/icon-192.png",
@@ -26,17 +28,30 @@ const ASSETS = [
   "./icons/favicon-32.png"
 ];
 
+// "reload": always fetch fresh files for a new version, never the browser's own older copies
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS.map(u => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 
-self.addEventListener("activate", e => {
-  e.waitUntil(
-    caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k.startsWith("spanish-a1-b1-") && k !== CACHE).map(k => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
-});
+// Clean up. All SKILLS apps share one web address, so they can see each other's storage:
+// remove our own older versions, and only OUR files from storage with another name
+// (the first version of this app was saved under the name of the Holiday Spanish app).
+async function cleanUp() {
+  const scope = self.registration.scope;
+  for (const name of await caches.keys()) {
+    if (name === CACHE) continue;
+    if (name.startsWith(PREFIX)) { await caches.delete(name); continue; }
+    const c = await caches.open(name);
+    for (const r of await c.keys()) if (r.url.startsWith(scope)) await c.delete(r);
+  }
+}
+self.addEventListener("activate", e => { e.waitUntil(cleanUp().then(() => self.clients.claim())); });
+
+const saved = key => caches.open(CACHE).then(c => c.match(key));   // only ever look in our own storage
+function keep(key, res) {
+  if (res.ok || res.type === "opaque") { const copy = res.clone(); caches.open(CACHE).then(c => c.put(key, copy)); }
+  return res;
+}
 
 self.addEventListener("fetch", e => {
   const req = e.request;
@@ -45,27 +60,18 @@ self.addEventListener("fetch", e => {
 
   // the flag font comes from another site: keep a copy so flags also show offline
   if (url.origin !== self.location.origin) {
-    if (url.hostname === "cdn.jsdelivr.net") {
-      e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(res => { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); return res; })));
-    }
+    if (url.hostname === "cdn.jsdelivr.net") e.respondWith(saved(req).then(hit => hit || fetch(req).then(res => keep(req, res))));
     return;
   }
 
-  // Pages and app files: network first (so updates show up when online), cached copy when offline.
-  if (req.mode === "navigate" || url.pathname.endsWith(".js")) {
-    e.respondWith(
-      fetch(req)
-        .then(res => { if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req.mode === "navigate" ? "./index.html" : req, copy)); } return res; })
-        .catch(() => caches.match(req.mode === "navigate" ? "./index.html" : req))
-    );
+  // the page, the program and the app's name: always the newest when online, the saved copy when offline
+  const home = url.href.split(/[?#]/)[0] === self.registration.scope || url.pathname.endsWith("/index.html");
+  if (home || req.mode === "navigate" || /\.(js|webmanifest|html)$/.test(url.pathname)) {
+    const key = home ? "./index.html" : req;
+    e.respondWith(fetch(req, { cache: "no-cache" }).then(res => keep(key, res)).catch(() => saved(key).then(hit => hit || (req.mode === "navigate" ? saved("./index.html") : Response.error()))));
     return;
   }
 
-  // Everything else: cache first, then network.
-  e.respondWith(
-    caches.match(req).then(hit => hit || fetch(req).then(res => {
-      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
-      return res;
-    }))
-  );
+  // pictures: the saved copy first
+  e.respondWith(saved(req).then(hit => hit || fetch(req).then(res => keep(req, res))));
 });

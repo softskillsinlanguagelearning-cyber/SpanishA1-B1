@@ -96,10 +96,11 @@ const greenCount = () => { let n = 0; for (const k in Y.words) if (Y.words[k].s 
 const redKeys = () => keysOf(isRed);
 const waitingKeys = () => keysOf(k => isRed(k) && !Y.words[k].l);
 const learningKeys = () => keysOf(k => isRed(k) && Y.words[k].l);
+// p = the day the word was last practised (right or wrong); it survives when you move a word between red and green
 function mark(k, c) {
-  const w = Y.words[k];
-  if (c === "g") Y.words[k] = { s: "g" };
-  else if (!w || w.s !== "r") Y.words[k] = { s: "r" };
+  const w = Y.words[k], keep = w && w.p ? { p: w.p } : null;
+  if (c === "g") Y.words[k] = Object.assign({ s: "g" }, keep);
+  else if (!w || w.s !== "r") Y.words[k] = Object.assign({ s: "r" }, keep);
   if (c === "g") delete Y.tricky["w:" + k];
   saveY();
 }
@@ -109,16 +110,16 @@ const BOX_DAYS = [0, 1, 2, 4, 30];
 // right on three different days: the word turns green by itself
 function wordRight(k) {
   const w = Y.words[k], t = todayAbs(); if (!w) return false;
-  trickyRight("w:" + k);
+  trickyRight("w:" + k); w.p = t;
   if (w.s === "g") { w.d = t + 120; saveY(); return false; }
-  if (w.o === t) return false;
+  if (w.o === t) { saveY(); return false; }
   w.l = 1; w.o = t; w.b = (w.b || 1) + 1; w.d = t + BOX_DAYS[Math.min(4, w.b)];
   if (w.b >= 4) { w.s = "g"; saveY(); return true; }
   saveY(); return false;
 }
 function wordWrong(k) {
   const w = Y.words[k] || (Y.words[k] = {});
-  w.s = "r"; w.l = 1; w.b = 1; w.d = todayAbs() + 1; saveY();
+  w.s = "r"; w.l = 1; w.b = 1; w.d = todayAbs() + 1; w.p = todayAbs(); saveY();
   addTricky("w:" + k); logMistake(curDay, wSay(WORDS[k]), WORDS[k].en);
 }
 function dueWords(max) {
@@ -127,6 +128,9 @@ function dueWords(max) {
   const old = keysOf(k => isGreen(k) && Y.words[k].d && Y.words[k].d <= t).slice(0, 3); // learned a month ago: still there?
   return shuffle(red.slice(0, max || 15).concat(old));
 }
+// green words to practise: the ones you haven't practised for the longest time first (never practised = first of all)
+const lastPractised = k => { const w = Y.words[k]; return (w && (w.p || w.o)) || 0; };
+const oldestGreen = n => shuffle(keysOf(isGreen)).sort((a, b) => lastPractised(a) - lastPractised(b)).slice(0, n);
 
 // an example sentence for a word, taken from the course itself
 let EXAMPLES = null;
@@ -189,7 +193,7 @@ function earlier(i, kind, n) { // a mix from earlier weeks, the recent ones more
 
 // accent keys under every writing field
 function accentRow(inp) {
-  return el("div", { class: "accents" }, ["á", "é", "í", "ó", "ú", "ñ", "ü"].map(c => el("button", { class: "tile", type: "button", onclick: () => {
+  return el("div", { class: "accents" }, ["¿", "á", "é", "í", "ó", "ú", "ü"].map(c => el("button", { class: "tile", type: "button", onclick: () => {
     const s = inp.selectionStart == null ? inp.value.length : inp.selectionStart, e = inp.selectionEnd == null ? s : inp.selectionEnd;
     inp.value = inp.value.slice(0, s) + c + inp.value.slice(e); inp.focus(); inp.setSelectionRange(s + 1, s + 1);
   } }, c)));
@@ -291,7 +295,7 @@ async function runWords(body, keys, ctx) {
     const k = keys[i], r = await askWord(body, k);
     if (!ctx.alive()) return;
     if (r === "ok") { if (wordRight(k)) { toast("🟢 " + wText(WORDS[k]) + ": you know this one now!", "good", 2000); } }
-    else if (r === "chose") { const w = Y.words[k]; if (w) { w.d = todayAbs() + 1; w.l = 1; saveY(); } }
+    else if (r === "chose") { const w = Y.words[k]; if (w) { w.d = todayAbs() + 1; w.l = 1; w.p = todayAbs(); saveY(); } }
     else wordWrong(k);
   }
 }
@@ -464,6 +468,7 @@ function homeScreen(root) {
   const acts = el("div", { class: "acts" });
   if (ng) acts.append(linkCard("🧺", "Choose your words", "Next: " + ng.name + " (" + ng.lvl + ")", () => nav("sort/" + ng.id)));
   W.u.forEach(n => { const u = UNITS[n - 1]; acts.append(linkCard(CHAPTERS[u.ch][2], "This week's holiday unit: " + CHAPTERS[u.ch][0], u.sit, () => { location.hash = "#/holiday"; setTimeout(() => go(r => levelScreen(r, u)), 30); })); });
+  acts.append(linkCard("🎯", "Guess the word", "A description in Spanish, you write the word", () => nav("words/guess")));
   acts.append(linkCard("📘", "All the grammar, A1 to B1", "Look up any rule", () => nav("book")));
   root.append(acts, el("div", { class: "foot" }, "SKILLS · Spanish for real"));
 }
@@ -567,7 +572,7 @@ function sortScreen(root, g) {
 function wordsScreen(root, tab) {
   topbar(root); curDay = null; tab = tab || "choose";
   const red = redKeys(), p = el("div", { class: "panel" }, el("h2", null, "🧺 My words"));
-  p.append(el("div", { class: "seg" }, [["choose", "Choose"], ["red", "🔴 " + red.length], ["green", "🟢 " + greenCount()], ["cards", "🃏 Cards"]].map(([id, t]) => el("button", { class: id === tab ? "on" : "", onclick: () => nav(id === "choose" ? "words" : "words/" + id) }, t))));
+  p.append(el("div", { class: "seg" }, [["choose", "Choose"], ["red", "🔴 " + red.length], ["green", "🟢 " + greenCount()], ["cards", "🃏 Cards"], ["guess", "🎯 Guess"]].map(([id, t]) => el("button", { class: id === tab ? "on" : "", onclick: () => nav(id === "choose" ? "words" : "words/" + id) }, t))));
   root.append(p);
   if (tab === "choose") {
     p.append(el("p", { class: "lead" }, "Go through a group and mark every word: 🟢 I know it, 🔴 I want to learn it. The red ones come into your daily lessons, " + Y.perDay + " new ones a day."));
@@ -579,10 +584,13 @@ function wordsScreen(root, tab) {
         p.append(el("button", { class: "grow", onclick: () => nav("sort/" + g.id) }, el("span", { class: "gi" }, g.icon), el("span", { class: "gn" }, el("b", null, g.name), el("span", { class: "gbar" }, el("i", { class: "g", style: "width:" + a / t * 100 + "%" }), el("i", { class: "r", style: "width:" + b / t * 100 + "%" }))), el("small", null, a + b ? "🟢 " + a + " 🔴 " + b : t + " words"))); });
     });
   } else if (tab === "cards") cardsTab(p, red);
+  else if (tab === "guess") guessTab(p);
   else {
     const keys = tab === "red" ? learningKeys().concat(waitingKeys()) : keysOf(isGreen);
     p.append(el("p", { class: "lead" }, tab === "red" ? "Get a word right on three different days and it turns green by itself. You can also move it yourself." : "Words you know. Not sure about one? Make it red and it comes back in your lessons."));
     if (tab === "red" && learningKeys().length) p.append(el("button", { class: "bigbtn red", style: "width:100%;margin:0 0 14px", onclick: () => practiseScreen("🔁 Practise your words", (b, c) => runWords(b, shuffle(learningKeys()).slice(0, 10), c), "words/red") }, "🔁 Practise 10 words now"));
+    if (tab === "green" && keys.length) p.append(el("button", { class: "bigbtn green", style: "width:100%;margin:0 0 6px", onclick: () => practiseScreen("🔁 Practise words you know", (b, c) => runWords(b, oldestGreen(10), c), "words/green") }, "🔁 Practise 10 words now"),
+      el("p", { class: "spnote", style: "margin:0 0 14px;text-align:center" }, "The words you haven't practised for the longest time come first."));
     if (!keys.length) p.append(el("p", { class: "empty" }, tab === "red" ? "No red words yet. Go to Choose and mark some!" : "No green words yet."));
     let shown = 0; const list = el("div", { class: "marks" }), more = el("button", { class: "bigbtn ghost", style: "width:100%;margin:10px 0" }, "Show more");
     const add = () => { keys.slice(shown, shown + 60).forEach(k => {
@@ -618,6 +626,62 @@ function practiseScreen(title, fn, back) {
       body.append(el("div", { class: "introcard" }, el("div", { class: "big" }, "🎉"), el("h3", null, pick(GOOD()))), nextBtn("Back", () => nav(back)));
     });
   });
+}
+
+// ---------- Guess the word: a description in Spanish, you write the word. No English at all. ----------
+const wordKey = s => plain(s.replace(/\//g, "")).replace(/ /g, "-");
+const GUESS_BY_KEY = {}; Object.keys(GUESS).forEach(s => { GUESS_BY_KEY[wordKey(s)] = GUESS[s]; });
+// practised = it has been in your lessons or in a practice round (red or green)
+const practised = k => { const w = Y.words[k]; return !!(w && (w.l || w.o || w.p)); };
+const guessKeys = () => keysOf(k => GUESS_BY_KEY[k] && practised(k));
+function guessTab(p) {
+  const keys = guessKeys();
+  p.append(el("p", { class: "lead" }, "You read and hear a description in Spanish, and you write the word. Only words you have already practised. No English."));
+  if (keys.length < 4) {
+    p.append(el("p", { class: "empty" }, keys.length ? "So far you have practised " + keys.length + " of the words in this game. After a few more lessons you can play!" : "Practise some words in your daily lessons first, then come back and play!"));
+    return;
+  }
+  p.append(el("p", { class: "lead" }, "🎯 " + keys.length + " of your words are ready."),
+    el("button", { class: "bigbtn red", style: "width:100%;margin:0", onclick: () => practiseScreen("🎯 Guess the word", (b, c) => runGuess(b, shuffle(keys).slice(0, 10), c), "words/guess") }, "▶ Play 10 words"));
+}
+function askGuess(body, k) {
+  return new Promise(res => {
+    const w = WORDS[k], text = GUESS_BY_KEY[k], inp = textInput("Escribe la palabra"), hint = el("div", { class: "explain", style: "display:none" }), ex = el("div");
+    const check = el("button", { class: "bigbtn green", style: "width:100%;margin:12px 0 0" }, "Check ✓");
+    const help = el("button", { class: "linkbtn" }, "💡 Pista");
+    body.append(el("div", { class: "prompt" }, el("div", { class: "kind" }, "¿Qué palabra es?"), el("div", { class: "q" }, text), sayBtns(text)), hint, inp, accentRow(inp), check, help, ex);
+    Speech.say(text);
+    // the hint, in Spanish only: the first letter and how many letters (the article stays: la c _ _ _)
+    const answer = noNote(wText(w)).replace(/([\p{L}]+)\/a(?![\p{L}])/gu, "$1").split(",")[0].trim();
+    let tries = 0, hinted = false, over = false;
+    const showHint = () => {
+      if (hinted) return; hinted = true; help.remove(); hint.style.display = "";
+      hint.append(el("b", null, "Pista: "), answer.split(" ").map(x => /^(el|la|los|las|un|una)$/i.test(x) ? x : x[0] + " _".repeat(x.length - 1)).join("    "));
+    };
+    const end = ok => {
+      if (over) return; over = true; check.remove(); help.remove(); inp.disabled = true;
+      ex.append(el("div", { class: "explain" }, el("b", null, (ok ? "✅ " : "➡️ ") + wText(w))), nextBtn(null, () => res(ok && !hinted ? "ok" : ok ? "hint" : "miss")));
+      sfx(ok ? "good" : "bad"); if (ok) toast(pick(GOOD()), "good", 900);
+      Speech.say(wSay(w)); scrollEnd();
+    };
+    const tryIt = () => {
+      if (over) return; if (!inp.value.trim()) { inp.focus(); return; }
+      if (checkWord(inp.value, w)[0]) return end(true);
+      tries++; sfx("bad"); inp.classList.add("bad"); setTimeout(() => inp.classList.remove("bad"), 600);
+      if (tries === 1) { showHint(); toast("¡Casi! Mira la pista.", "bad", 1800); inp.select(); } else end(false);
+    };
+    check.onclick = tryIt; inp.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); tryIt(); } };
+    help.onclick = showHint;
+    setTimeout(() => inp.focus({ preventScroll: true }), 80);
+  });
+}
+async function runGuess(body, keys, ctx) {
+  for (let i = 0; i < keys.length; i++) {
+    if (!ctx.alive()) return; ctx.sub(i, keys.length); body.innerHTML = "";
+    const k = keys[i], r = await askGuess(body, k);
+    if (!ctx.alive()) return;
+    if (r === "ok") wordRight(k); else { const w = Y.words[k]; if (w) { w.p = todayAbs(); saveY(); } if (r === "miss") addTricky("w:" + k); }
+  }
 }
 
 // ---------- tricky ones ----------
